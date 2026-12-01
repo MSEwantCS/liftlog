@@ -47,9 +47,9 @@ import com.liftlog.app.util.weekdayShort
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-/** 教练模式 · 排课（周视图 + 当日课程） */
+/** 教练模式 · 排课（周视图 + 当日课程；点击课程进入训练记录） */
 @Composable
-fun ScheduleScreen(vm: CoachViewModel) {
+fun ScheduleScreen(vm: CoachViewModel, onOpenTraining: (Lesson) -> Unit) {
     val state by vm.scheduleUi.collectAsState()
     val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
@@ -80,7 +80,7 @@ fun ScheduleScreen(vm: CoachViewModel) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { ScreenHeader("排课", "左右切换周 · 点击日期查看当天课程") }
+            item { ScreenHeader("排课", "点击课程卡片即可为学员记录训练") }
 
             item {
                 Card(
@@ -186,7 +186,9 @@ fun ScheduleScreen(vm: CoachViewModel) {
                     studentName = l.studentName,
                     onSetStatus = { lesson, status -> vm.setLessonStatus(lesson, status) },
                     onEdit = { editTarget = it },
-                    onDelete = { deleteTarget = it }
+                    onDelete = { deleteTarget = it },
+                    hasTraining = l.hasTraining,
+                    onOpenTraining = onOpenTraining
                 )
             }
             item { Spacer(Modifier.height(72.dp)) }
@@ -218,7 +220,7 @@ fun ScheduleScreen(vm: CoachViewModel) {
     deleteTarget?.let { l ->
         ConfirmDialog(
             title = "删除课程",
-            text = "删除 ${dateLabel(LocalDate.ofEpochDay(l.dateEpochDay))} ${com.liftlog.app.util.minutesToHHMM(l.startMinutes)} 的课程，确定？",
+            text = "删除 ${dateLabel(LocalDate.ofEpochDay(l.dateEpochDay))} ${com.liftlog.app.util.minutesToHHMM(l.startMinutes)} 的课程，确定？已记录的训练内容会保留，可在学员详情中查看。",
             confirmLabel = "删除",
             danger = true,
             onConfirm = { vm.deleteLesson(l.id) },

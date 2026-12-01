@@ -102,6 +102,7 @@ data class EditorTarget(
 fun LogScreen(
     vm: LogViewModel,
     studentName: String? = null,
+    lessonInfo: String? = null,
     onBack: (() -> Unit)? = null
 ) {
     val state by vm.ui.collectAsState()
@@ -111,7 +112,7 @@ fun LogScreen(
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
     var note by remember { mutableStateOf("") }
 
-    LaunchedEffect(state.date, studentName) { note = vm.noteFor(state.date) }
+    LaunchedEffect(state.date, studentName, lessonInfo) { note = vm.noteFor(state.date) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -143,30 +144,40 @@ fun LogScreen(
                         }
                         Column {
                             Text(
-                                "学员训练记录",
+                                if (lessonInfo != null) "课程训练记录" else "学员训练记录",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                             Text(studentName, style = MaterialTheme.typography.titleLarge)
+                            if (lessonInfo != null) {
+                                Text(
+                                    lessonInfo,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
                         }
                     }
                 }
             }
-            item {
-                DateHeader(
-                    date = state.date,
-                    onPrev = { vm.selectDate(state.date.minusDays(1)) },
-                    onNext = { vm.selectDate(state.date.plusDays(1)) },
-                    onPick = { showDatePicker = true },
-                    onToday = { vm.selectDate(LocalDate.now()) }
-                )
+            // 课程范围内日期锁定为课程日期，不提供日期切换
+            if (lessonInfo == null) {
+                item {
+                    DateHeader(
+                        date = state.date,
+                        onPrev = { vm.selectDate(state.date.minusDays(1)) },
+                        onNext = { vm.selectDate(state.date.plusDays(1)) },
+                        onPick = { showDatePicker = true },
+                        onToday = { vm.selectDate(LocalDate.now()) }
+                    )
+                }
             }
             if (state.blocks.isEmpty()) {
                 item {
                     EmptyState(
                         icon = IconDumbbell,
-                        title = "这一天还没有记录",
-                        subtitle = "点击下方「添加动作」开始训练"
+                        title = if (lessonInfo != null) "本节课还没有记录" else "这一天还没有记录",
+                        subtitle = "点击下方「添加动作」开始记录训练"
                     )
                 }
             } else {

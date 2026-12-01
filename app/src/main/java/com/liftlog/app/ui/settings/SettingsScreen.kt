@@ -165,7 +165,7 @@ fun SettingsScreen(vm: SettingsViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "力记 LiftLog v1.2.0",
+                    "力记 LiftLog v1.3.0",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

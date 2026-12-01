@@ -18,17 +18,23 @@ data class Exercise(
     val sortOrder: Int = 0
 )
 
-/** 一次训练日（每个范围每天最多一条，自动创建；studentId=null 为个人训练，v3 新增学员维度） */
+/**
+ * 一次训练记录（自动创建）。
+ * studentId=null 且 lessonId=null：个人训练（每天最多一条）
+ * studentId≠null 且 lessonId≠null：学员某节课的训练（v4，每节课最多一条）
+ * studentId≠null 且 lessonId=null：v1.2 遗留的学员按天记录（仍可查看/编辑）
+ */
 @Entity(
     tableName = "sessions",
-    indices = [Index("dateEpochDay"), Index("studentId")]
+    indices = [Index("dateEpochDay"), Index("studentId"), Index("lessonId")]
 )
 data class Session(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val dateEpochDay: Long,
     val note: String = "",
     val createdAt: Long = System.currentTimeMillis(),
-    val studentId: Long? = null
+    val studentId: Long? = null,
+    val lessonId: Long? = null
 )
 
 /** 一组记录：重量 × 次数 */

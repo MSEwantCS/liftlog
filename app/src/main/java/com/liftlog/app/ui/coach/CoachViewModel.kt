@@ -21,10 +21,11 @@ data class StudentUi(
     val latestWeightKg: Double?,
     val latestWeightDay: LocalDate?,
     val doneLessons: Int,
-    val nextLesson: Lesson?
+    val nextLesson: Lesson?,
+    val trainingCount: Int = 0
 )
 
-data class LessonUi(val lesson: Lesson, val studentName: String)
+data class LessonUi(val lesson: Lesson, val studentName: String, val hasTraining: Boolean = false)
 
 data class ScheduleUiState(
     val selectedDate: LocalDate = LocalDate.now(),
@@ -41,11 +42,12 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
     private val selectedDate = MutableStateFlow(LocalDate.now())
 
     val studentsUi: StateFlow<List<StudentUi>> = combine(
-        repo.students, repo.bodyWeights, repo.lessons
-    ) { students, weights, lessons ->
+        repo.students, repo.bodyWeights, repo.lessons, repo.allSessions
+    ) { students, weights, lessons, sessions ->
         val today = LocalDate.now().toEpochDay()
         val wBy = weights.groupBy { it.studentId }
         val lBy = lessons.groupBy { it.studentId }
+        val sBy = sessions.filter { it.studentId != null }.groupBy { it.studentId!! }
         students.map { s ->
             val ws = wBy[s.id] ?: emptyList()
             val latest = ws.maxWithOrNull(compareBy({ it.dateEpochDay }, { it.id }))
@@ -57,17 +59,19 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
                 doneLessons = ls.count { it.status == LessonStatus.DONE },
                 nextLesson = ls
                     .filter { it.status == LessonStatus.SCHEDULED && it.dateEpochDay >= today }
-                    .minWithOrNull(compareBy({ it.dateEpochDay }, { it.startMinutes }))
+                    .minWithOrNull(compareBy({ it.dateEpochDay }, { it.startMinutes })),
+                trainingCount = sBy[s.id]?.size ?: 0
             )
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val scheduleUi: StateFlow<ScheduleUiState> = combine(
-        selectedDate, repo.lessons, repo.students
-    ) { date, lessons, students ->
+        selectedDate, repo.lessons, repo.students, repo.allSessions
+    ) { date, lessons, students, sessions ->
         val weekStart = date.with(DayOfWeek.MONDAY)
         val weekEnd = weekStart.plusDays(6)
         val names = students.associate { it.id to it.name }
+        val trainedLessonIds = sessions.mapNotNull { it.lessonId }.toSet()
         ScheduleUiState(
             selectedDate = date,
             weekStart = weekStart,
@@ -79,7 +83,7 @@ class CoachViewModel(app: Application) : AndroidViewModel(app) {
             dayLessons = lessons
                 .filter { it.dateEpochDay == date.toEpochDay() }
                 .sortedWith(compareBy({ it.startMinutes }, { it.id }))
-                .map { LessonUi(it, names[it.studentId] ?: "未知学员") },
+                .map { LessonUi(it, names[it.studentId] ?: "未知学员", it.id in trainedLessonIds) },
             students = students.filter { !it.archived }
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), ScheduleUiState())

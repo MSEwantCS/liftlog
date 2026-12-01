@@ -40,16 +40,23 @@ data class StatsUiState(
 class StatsViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as LiftLogApp).repository
     private val selected = MutableStateFlow<Long?>(null)
+    private val studentId = MutableStateFlow<Long?>(null)
 
     fun select(exerciseId: Long) {
         selected.value = exerciseId
     }
 
+    /** null = 个人统计；非 null = 指定学员的专属统计（逻辑与个人一致） */
+    fun setStudent(id: Long?) {
+        studentId.value = id
+        selected.value = null
+    }
+
     val ui: StateFlow<StatsUiState> = combine(
-        repo.allSets, repo.allExercises, selected
-    ) { allSets, exercises, sel ->
-        // 个人统计只统计个人训练（studentId == null），学员数据不混入
-        val personalSets = allSets.filter { it.studentId == null }
+        repo.allSets, repo.allExercises, selected, studentId
+    ) { allSets, exercises, sel, scope ->
+        // 按范围过滤：个人（studentId == null）或指定学员，互不混入
+        val personalSets = allSets.filter { it.studentId == scope }
         val working = personalSets.filter { !it.set.isWarmup }
         val today = LocalDate.now()
         val weekStart = today.with(DayOfWeek.MONDAY)

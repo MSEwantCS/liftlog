@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.liftlog.app.ui.components.ConfirmDialog
 import com.liftlog.app.ui.components.EmptyState
+import com.liftlog.app.ui.components.IconTrendingUp
 import com.liftlog.app.ui.components.LocalWeightUnit
 import com.liftlog.app.ui.components.ScreenHeader
 import com.liftlog.app.util.fmtWeightWithUnit
@@ -49,7 +50,11 @@ import com.liftlog.app.util.monthDay
 
 /** 教练模式 · 学员列表 */
 @Composable
-fun CoachStudentsScreen(vm: CoachViewModel, onOpenStudent: (Long) -> Unit) {
+fun CoachStudentsScreen(
+    vm: CoachViewModel,
+    onOpenStudent: (Long) -> Unit,
+    onOpenStats: (Long) -> Unit
+) {
     val students by vm.studentsUi.collectAsState()
     val unit = LocalWeightUnit.current
     var showAdd by remember { mutableStateOf(false) }
@@ -127,10 +132,17 @@ fun CoachStudentsScreen(vm: CoachViewModel, onOpenStudent: (Long) -> Unit) {
                             )
                             Text(
                                 if (s.nextLesson != null)
-                                    "下次课程 ${monthDay(java.time.LocalDate.ofEpochDay(s.nextLesson.dateEpochDay))} ${minutesToHHMM(s.nextLesson.startMinutes)}"
-                                else "已完成 ${s.doneLessons} 节课 · 暂无排课",
+                                    "下次课程 ${monthDay(java.time.LocalDate.ofEpochDay(s.nextLesson.dateEpochDay))} ${minutesToHHMM(s.nextLesson.startMinutes)} · 已练${s.trainingCount}次"
+                                else "已完成 ${s.doneLessons} 节课 · 已练${s.trainingCount}次",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                        IconButton(onClick = { onOpenStats(s.student.id) }, modifier = Modifier.size(36.dp)) {
+                            Icon(
+                                IconTrendingUp, contentDescription = "学员统计",
+                                modifier = Modifier.size(18.dp),
+                                tint = MaterialTheme.colorScheme.primary
                             )
                         }
                         IconButton(onClick = { deleteTarget = s }, modifier = Modifier.size(36.dp)) {

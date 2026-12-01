@@ -1,6 +1,7 @@
 package com.liftlog.app.ui.coach
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -35,6 +36,7 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.liftlog.app.data.Lesson
 import com.liftlog.app.data.LessonStatus
+import com.liftlog.app.ui.components.IconDumbbell
 import com.liftlog.app.util.minutesToHHMM
 
 /** 课程状态小标签 */
@@ -63,10 +65,13 @@ fun LessonCard(
     onSetStatus: (Lesson, Int) -> Unit,
     onEdit: (Lesson) -> Unit,
     onDelete: (Lesson) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hasTraining: Boolean = false,
+    onOpenTraining: ((Lesson) -> Unit)? = null
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val cancelled = lesson.status == LessonStatus.CANCELLED
+    val clickable = onOpenTraining != null && !cancelled
 
     Card(
         modifier.fillMaxWidth(),
@@ -74,7 +79,11 @@ fun LessonCard(
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Row(
-            Modifier.padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            Modifier
+                .then(
+                    if (clickable) Modifier.clickable { onOpenTraining?.invoke(lesson) } else Modifier
+                )
+                .padding(start = 14.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.width(64.dp)) {
@@ -110,7 +119,17 @@ fun LessonCard(
                     )
                 }
             }
-            LessonStatusChip(lesson.status)
+            Column(horizontalAlignment = Alignment.End) {
+                LessonStatusChip(lesson.status)
+                if (hasTraining) {
+                    Text(
+                        "已记录",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.secondary,
+                        modifier = Modifier.padding(top = 2.dp, end = 6.dp)
+                    )
+                }
+            }
             Box {
                 IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(36.dp)) {
                     Icon(
@@ -120,6 +139,13 @@ fun LessonCard(
                     )
                 }
                 DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    if (onOpenTraining != null && !cancelled) {
+                        DropdownMenuItem(
+                            text = { Text(if (hasTraining) "查看训练记录" else "记录训练") },
+                            leadingIcon = { Icon(IconDumbbell, null, tint = MaterialTheme.colorScheme.primary) },
+                            onClick = { menuOpen = false; onOpenTraining.invoke(lesson) }
+                        )
+                    }
                     if (lesson.status != LessonStatus.DONE) {
                         DropdownMenuItem(
                             text = { Text("标记完成") },

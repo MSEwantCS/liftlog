@@ -37,7 +37,9 @@ import androidx.compose.ui.unit.dp
 import com.liftlog.app.data.BodyWeight
 import com.liftlog.app.data.Lesson
 import com.liftlog.app.data.LessonStatus
+import com.liftlog.app.data.SessionSummary
 import com.liftlog.app.ui.components.ConfirmDialog
+import com.liftlog.app.ui.components.IconTrendingUp
 import com.liftlog.app.ui.components.LineChart
 import com.liftlog.app.ui.components.LinePoint
 import com.liftlog.app.ui.components.LocalWeightUnit
@@ -48,6 +50,7 @@ import com.liftlog.app.util.fmtVolume
 import com.liftlog.app.util.fmtWeight
 import com.liftlog.app.util.fmtWeightWithUnit
 import com.liftlog.app.util.kgToDisplay
+import com.liftlog.app.util.minutesToHHMM
 import com.liftlog.app.util.monthDay
 import com.liftlog.app.util.short
 import com.liftlog.app.util.weekdayShort
@@ -60,7 +63,9 @@ import kotlin.math.roundToLong
 fun StudentDetailScreen(
     vm: StudentDetailViewModel,
     onBack: () -> Unit,
-    onOpenTraining: (LocalDate) -> Unit
+    onOpenStats: () -> Unit,
+    onOpenLessonTraining: (Lesson) -> Unit,
+    onOpenSession: (SessionSummary) -> Unit
 ) {
     val state by vm.ui.collectAsState()
     val unit = LocalWeightUnit.current
@@ -118,15 +123,15 @@ fun StudentDetailScreen(
         }
 
         item {
-            SectionCard("训练记录", "与个人模式相同的记录逻辑 · 共 ${s.sessions.size} 个训练日") {
-                Button(onClick = { onOpenTraining(LocalDate.now()) }, modifier = Modifier.fillMaxWidth()) {
-                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+            SectionCard("训练记录", "按课程记录 · 共 ${s.sessions.size} 次训练") {
+                OutlinedButton(onClick = onOpenStats, modifier = Modifier.fillMaxWidth()) {
+                    Icon(IconTrendingUp, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("记录今日训练")
+                    Text("查看学员统计（动作趋势 / PR）")
                 }
                 if (s.sessions.isEmpty()) {
                     Text(
-                        "还没有训练记录，点击上方按钮为学员记录动作、重量与次数",
+                        "还没有训练记录。在「排课」或下方课程列表中打开一节课，即可记录动作、重量与次数",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -135,15 +140,21 @@ fun StudentDetailScreen(
                     Spacer(Modifier.height(8.dp))
                     s.sessions.take(8).forEach { sum ->
                         val day = LocalDate.ofEpochDay(sum.session.dateEpochDay)
+                        val lesson = sum.session.lessonId?.let { lid -> s.lessons.find { it.id == lid } }
                         Row(
                             Modifier
                                 .fillMaxWidth()
-                                .clickable { onOpenTraining(day) }
+                                .clickable { onOpenSession(sum) }
                                 .padding(vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(dateLabel(day), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    if (lesson != null)
+                                        "${monthDay(day)} ${minutesToHHMM(lesson.startMinutes)} · ${lesson.title.ifBlank { "训练课" }}"
+                                    else dateLabel(day),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                                 Text(
                                     "${sum.exerciseCount} 个动作 · ${sum.setCount} 组 · ${fmtVolume(sum.totalVolume, unit)}",
                                     style = MaterialTheme.typography.bodySmall,
@@ -164,7 +175,7 @@ fun StudentDetailScreen(
                     }
                     if (s.sessions.size > 8) {
                         Text(
-                            "仅显示最近 8 个训练日，点击可查看/修改当天记录",
+                            "仅显示最近 8 次训练，点击可查看/修改记录",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.outline
                         )
@@ -270,7 +281,9 @@ fun StudentDetailScreen(
                             studentName = "${monthDay(LocalDate.ofEpochDay(l.dateEpochDay))} ${weekdayShort(LocalDate.ofEpochDay(l.dateEpochDay))}",
                             onSetStatus = { lesson, status -> vm.setLessonStatus(lesson, status) },
                             onEdit = { editLesson = it },
-                            onDelete = { deleteLesson = it }
+                            onDelete = { deleteLesson = it },
+                            hasTraining = s.sessions.any { it.session.lessonId == l.id },
+                            onOpenTraining = onOpenLessonTraining
                         )
                         Spacer(Modifier.height(8.dp))
                     }
@@ -290,7 +303,7 @@ fun StudentDetailScreen(
     if (confirmDeleteStudent) {
         ConfirmDialog(
             title = "删除学员「${s.student.name}」",
-            text = "体重记录与全部课程将一并删除，且无法恢复。确定？",
+            text = "该学员的训练记录、体重记录与全部课程将一并删除，且无法恢复。确定？",
             confirmLabel = "删除",
             danger = true,
             onConfirm = { vm.deleteStudent(s.student.id); onBack() },

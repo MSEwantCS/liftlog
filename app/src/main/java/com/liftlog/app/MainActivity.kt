@@ -25,6 +25,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -121,7 +122,7 @@ class MainActivity : ComponentActivity() {
                                 if (appMode == AppMode.PERSONAL) {
                                     PersonalTabs(tab, settingsVm, onTabChange = { tab = it })
                                 } else {
-                                    CoachTabs(tab, settingsVm)
+                                    CoachTabs(tab, settingsVm, onTabChange = { tab = it })
                                 }
                             }
                         }
@@ -147,14 +148,29 @@ private fun PersonalTabs(tab: Int, settingsVm: SettingsViewModel, onTabChange: (
 }
 
 @Composable
-private fun CoachTabs(tab: Int, settingsVm: SettingsViewModel) {
+private fun CoachTabs(tab: Int, settingsVm: SettingsViewModel, onTabChange: (Int) -> Unit) {
     val coachVm: CoachViewModel = viewModel()
     val detailVm: StudentDetailViewModel = viewModel()
-    // 学员训练专用 LogViewModel 实例（key 区分，与个人模式完全隔离）
+    // 学员训练 / 学员统计专用实例（key 区分，与个人模式完全隔离）
     val trainingLogVm: LogViewModel = viewModel(key = "coach-training-log")
+    val studentStatsVm: StatsViewModel = viewModel(key = "coach-student-stats")
+
     var openStudentId by rememberSaveable { mutableLongStateOf(-1L) }
+    var statsStudentId by rememberSaveable { mutableLongStateOf(-1L) }
     var trainingStudentId by rememberSaveable { mutableLongStateOf(-1L) }
     var trainingDateEpoch by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
+    var trainingLessonId by rememberSaveable { mutableLongStateOf(-1L) }
+    var trainingLessonLabel by rememberSaveable { mutableStateOf("") }
+
+    fun openLessonTraining(l: com.liftlog.app.data.Lesson) {
+        trainingStudentId = l.studentId
+        trainingDateEpoch = l.dateEpochDay
+        trainingLessonId = l.id
+        trainingLessonLabel =
+            "${com.liftlog.app.util.monthDay(java.time.LocalDate.ofEpochDay(l.dateEpochDay))} " +
+            "${com.liftlog.app.util.minutesToHHMM(l.startMinutes)} · ${l.title.ifBlank { "训练课" }}"
+        onTabChange(0)
+    }
 
     when (tab) {
         0 -> {
@@ -162,14 +178,28 @@ private fun CoachTabs(tab: Int, settingsVm: SettingsViewModel) {
                 trainingStudentId >= 0 -> {
                     val students by coachVm.studentsUi.collectAsState()
                     val name = students.find { it.student.id == trainingStudentId }?.student?.name ?: "学员"
-                    LaunchedEffect(trainingStudentId, trainingDateEpoch) {
-                        trainingLogVm.setStudent(trainingStudentId)
-                        trainingLogVm.selectDate(java.time.LocalDate.ofEpochDay(trainingDateEpoch))
+                    LaunchedEffect(trainingStudentId, trainingDateEpoch, trainingLessonId) {
+                        trainingLogVm.setScope(
+                            student = trainingStudentId,
+                            lesson = if (trainingLessonId >= 0) trainingLessonId else null,
+                            date = java.time.LocalDate.ofEpochDay(trainingDateEpoch)
+                        )
                     }
                     LogScreen(
                         vm = trainingLogVm,
                         studentName = name,
-                        onBack = { trainingStudentId = -1L }
+                        lessonInfo = trainingLessonLabel.ifEmpty { null },
+                        onBack = { trainingStudentId = -1L; trainingLessonLabel = "" }
+                    )
+                }
+                statsStudentId >= 0 -> {
+                    val students by coachVm.studentsUi.collectAsState()
+                    val name = students.find { it.student.id == statsStudentId }?.student?.name ?: "学员"
+                    LaunchedEffect(statsStudentId) { studentStatsVm.setStudent(statsStudentId) }
+                    StatsScreen(
+                        vm = studentStatsVm,
+                        studentName = name,
+                        onBack = { statsStudentId = -1L }
                     )
                 }
                 openStudentId >= 0 -> {
@@ -177,16 +207,31 @@ private fun CoachTabs(tab: Int, settingsVm: SettingsViewModel) {
                     StudentDetailScreen(
                         detailVm,
                         onBack = { openStudentId = -1L },
-                        onOpenTraining = { date ->
-                            trainingStudentId = openStudentId
-                            trainingDateEpoch = date.toEpochDay()
+                        onOpenStats = { statsStudentId = openStudentId },
+                        onOpenLessonTraining = { openLessonTraining(it) },
+                        onOpenSession = { sum ->
+                            trainingStudentId = sum.session.studentId ?: openStudentId
+                            trainingDateEpoch = sum.session.dateEpochDay
+                            val lid = sum.session.lessonId
+                            trainingLessonId = lid ?: -1L
+                            trainingLessonLabel = if (lid != null) {
+                                val lesson = detailVm.ui.value?.lessons?.find { it.id == lid }
+                                if (lesson != null)
+                                    "${com.liftlog.app.util.monthDay(java.time.LocalDate.ofEpochDay(lesson.dateEpochDay))} " +
+                                    "${com.liftlog.app.util.minutesToHHMM(lesson.startMinutes)} · ${lesson.title.ifBlank { "训练课" }}"
+                                else "${com.liftlog.app.util.monthDay(java.time.LocalDate.ofEpochDay(sum.session.dateEpochDay))} 课程记录"
+                            } else ""
                         }
                     )
                 }
-                else -> CoachStudentsScreen(coachVm, onOpenStudent = { openStudentId = it })
+                else -> CoachStudentsScreen(
+                    coachVm,
+                    onOpenStudent = { openStudentId = it },
+                    onOpenStats = { statsStudentId = it }
+                )
             }
         }
-        1 -> ScheduleScreen(coachVm)
+        1 -> ScheduleScreen(coachVm, onOpenTraining = { openLessonTraining(it) })
         else -> SettingsScreen(settingsVm)
     }
 }

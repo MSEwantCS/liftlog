@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -52,7 +54,11 @@ import com.liftlog.app.util.volumeParts
 import kotlin.math.roundToLong
 
 @Composable
-fun StatsScreen(vm: StatsViewModel) {
+fun StatsScreen(
+    vm: StatsViewModel,
+    studentName: String? = null,
+    onBack: (() -> Unit)? = null
+) {
     val state by vm.ui.collectAsState()
     val unit = LocalWeightUnit.current
 
@@ -61,14 +67,34 @@ fun StatsScreen(vm: StatsViewModel) {
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item { ScreenHeader("统计", "所有分析均在本机完成，不联网") }
+        item {
+            if (studentName != null) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onBack != null) {
+                        IconButton(onClick = onBack) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回")
+                        }
+                    }
+                    Column {
+                        Text(
+                            "学员统计 · 本机分析",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(studentName, style = MaterialTheme.typography.headlineMedium)
+                    }
+                }
+            } else {
+                ScreenHeader("统计", "所有分析均在本机完成，不联网")
+            }
+        }
 
         if (!state.hasData) {
             item {
                 EmptyState(
                     icon = IconTrendingUp,
                     title = "还没有可分析的数据",
-                    subtitle = "先去「记录」页完成几次训练吧"
+                    subtitle = if (studentName != null) "先在「排课」的课程中为该学员记录训练" else "先去「记录」页完成几次训练吧"
                 )
             }
         } else {

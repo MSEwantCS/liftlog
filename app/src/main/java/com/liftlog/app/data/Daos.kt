@@ -51,9 +51,10 @@ interface SessionDao {
         """
         SELECT * FROM sessions WHERE dateEpochDay = :day
         AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+        AND ((:lessonId IS NULL AND lessonId IS NULL) OR lessonId = :lessonId)
         """
     )
-    suspend fun getByDate(day: Long, studentId: Long?): Session?
+    suspend fun getByDate(day: Long, studentId: Long?, lessonId: Long?): Session?
 
     @Query("SELECT * FROM sessions WHERE id = :id")
     suspend fun getById(id: Long): Session?
@@ -62,9 +63,13 @@ interface SessionDao {
         """
         SELECT * FROM sessions WHERE dateEpochDay = :day
         AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+        AND ((:lessonId IS NULL AND lessonId IS NULL) OR lessonId = :lessonId)
         """
     )
-    fun observeByDate(day: Long, studentId: Long?): Flow<Session?>
+    fun observeByDate(day: Long, studentId: Long?, lessonId: Long?): Flow<Session?>
+
+    @Query("SELECT * FROM sessions ORDER BY dateEpochDay")
+    fun observeAll(): Flow<List<Session>>
 
     @Query("SELECT * FROM sessions ORDER BY dateEpochDay")
     suspend fun getAllOnce(): List<Session>
@@ -80,6 +85,9 @@ interface SessionDao {
 
     @Query("DELETE FROM sessions WHERE studentId = :studentId")
     suspend fun deleteByStudent(studentId: Long)
+
+    @Query("UPDATE sessions SET dateEpochDay = :day WHERE lessonId = :lessonId")
+    suspend fun updateDateForLesson(lessonId: Long, day: Long)
 
     @Query("DELETE FROM sessions")
     suspend fun deleteAll()
@@ -127,10 +135,11 @@ interface SetDao {
         INNER JOIN exercises e ON s.exerciseId = e.id
         WHERE se.dateEpochDay = :day
         AND ((:studentId IS NULL AND se.studentId IS NULL) OR se.studentId = :studentId)
+        AND ((:lessonId IS NULL AND se.lessonId IS NULL) OR se.lessonId = :lessonId)
         ORDER BY s.id
         """
     )
-    fun observeForDate(day: Long, studentId: Long?): Flow<List<SetWithInfo>>
+    fun observeForDate(day: Long, studentId: Long?, lessonId: Long?): Flow<List<SetWithInfo>>
 
     @Query(
         """
@@ -182,10 +191,11 @@ interface SetDao {
         AND sessionId IN (
             SELECT id FROM sessions WHERE dateEpochDay = :day
             AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+            AND ((:lessonId IS NULL AND lessonId IS NULL) OR lessonId = :lessonId)
         )
         """
     )
-    suspend fun deleteForExerciseOnDay(exerciseId: Long, day: Long, studentId: Long?)
+    suspend fun deleteForExerciseOnDay(exerciseId: Long, day: Long, studentId: Long?, lessonId: Long?)
 }
 
 // ===================== 教练模式（v2 新增） =====================
