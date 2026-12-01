@@ -35,22 +35,37 @@ data class LogUiState(
     val pickerExercises: List<Exercise> = emptyList()
 )
 
+/**
+ * 训练记录 ViewModel。
+ * studentId = null：个人模式；非 null：教练为指定学员记录（逻辑完全一致，数据按学员隔离）。
+ */
 class LogViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as LiftLogApp).repository
 
     private val selectedDate = MutableStateFlow(LocalDate.now())
+    private val studentId = MutableStateFlow<Long?>(null)
     private val pending = MutableStateFlow<List<Long>>(emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val dayFlow = selectedDate.flatMapLatest { repo.observeDay(it.toEpochDay()) }
+    /** 切换记录对象（个人 / 学员），并重置到今天的日期 */
+    fun setStudent(id: Long?) {
+        studentId.value = id
+        selectedDate.value = LocalDate.now()
+        pending.value = emptyList()
+    }
+
+    private val dayKey = combine(selectedDate, studentId) { d, s -> d to s }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val daySetsFlow = selectedDate.flatMapLatest { repo.observeDaySets(it.toEpochDay()) }
+    private val dayFlow = dayKey.flatMapLatest { (d, s) -> repo.observeDay(d.toEpochDay(), s) }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val daySetsFlow = dayKey.flatMapLatest { (d, s) -> repo.observeDaySets(d.toEpochDay(), s) }
 
     val ui: StateFlow<LogUiState> = combine(
         dayFlow, daySetsFlow, repo.allExercises, repo.allSets, pending
     ) { _, daySets, exercises, allSets, pendingIds ->
         val day = selectedDate.value
+        val scope = studentId.value
         val dayEpoch = day.toEpochDay()
         val byId = exercises.associateBy { it.id }
 
@@ -64,8 +79,12 @@ class LogViewModel(app: Application) : AndroidViewModel(app) {
             val working = sets.filter { !it.isWarmup }
             val todayMax = working.maxOfOrNull { it.weightKg } ?: 0.0
             val best1rm = working.maxOfOrNull { estimate1RM(it.weightKg, it.reps) } ?: 0.0
+            // PR 比较只在同一范围（个人 / 同一学员）内进行
             val prevMax = allSets
-                .filter { it.set.exerciseId == eid && it.dateEpochDay < dayEpoch && !it.set.isWarmup }
+                .filter {
+                    it.set.exerciseId == eid && it.dateEpochDay < dayEpoch &&
+                        !it.set.isWarmup && it.studentId == scope
+                }
                 .maxOfOrNull { it.set.weightKg } ?: 0.0
             blocks += ExerciseBlock(
                 exercise = ex, sets = sets,
@@ -101,16 +120,16 @@ class LogViewModel(app: Application) : AndroidViewModel(app) {
         pending.value = pending.value - exerciseId
     }
 
-    suspend fun lastWeightFor(exerciseId: Long): Double? = repo.lastWeightFor(exerciseId)
+    suspend fun lastWeightFor(exerciseId: Long): Double? = repo.lastWeightFor(exerciseId, studentId.value)
 
-    suspend fun noteFor(date: LocalDate): String = repo.noteFor(date.toEpochDay())
+    suspend fun noteFor(date: LocalDate): String = repo.noteFor(date.toEpochDay(), studentId.value)
 
     fun saveSet(existing: SetEntry?, exerciseId: Long, weightKg: Double, reps: Int, isWarmup: Boolean) {
         viewModelScope.launch {
             if (existing != null) {
                 repo.updateSet(existing.copy(weightKg = weightKg, reps = reps, isWarmup = isWarmup))
             } else {
-                repo.addSet(selectedDate.value.toEpochDay(), exerciseId, weightKg, reps, isWarmup)
+                repo.addSet(selectedDate.value.toEpochDay(), exerciseId, weightKg, reps, isWarmup, studentId.value)
             }
             removePending(exerciseId)
         }
@@ -122,13 +141,13 @@ class LogViewModel(app: Application) : AndroidViewModel(app) {
 
     fun deleteBlock(exerciseId: Long) {
         viewModelScope.launch {
-            repo.deleteExerciseOnDay(exerciseId, selectedDate.value.toEpochDay())
+            repo.deleteExerciseOnDay(exerciseId, selectedDate.value.toEpochDay(), studentId.value)
             removePending(exerciseId)
         }
     }
 
     fun updateNote(note: String) {
-        viewModelScope.launch { repo.updateNote(selectedDate.value.toEpochDay(), note) }
+        viewModelScope.launch { repo.updateNote(selectedDate.value.toEpochDay(), note, studentId.value) }
     }
 
     fun addCustomExercise(name: String, category: String, onCreated: (Long) -> Unit) {

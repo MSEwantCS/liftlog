@@ -150,15 +150,40 @@ private fun PersonalTabs(tab: Int, settingsVm: SettingsViewModel, onTabChange: (
 private fun CoachTabs(tab: Int, settingsVm: SettingsViewModel) {
     val coachVm: CoachViewModel = viewModel()
     val detailVm: StudentDetailViewModel = viewModel()
+    // 学员训练专用 LogViewModel 实例（key 区分，与个人模式完全隔离）
+    val trainingLogVm: LogViewModel = viewModel(key = "coach-training-log")
     var openStudentId by rememberSaveable { mutableLongStateOf(-1L) }
+    var trainingStudentId by rememberSaveable { mutableLongStateOf(-1L) }
+    var trainingDateEpoch by rememberSaveable { mutableLongStateOf(java.time.LocalDate.now().toEpochDay()) }
 
     when (tab) {
         0 -> {
-            if (openStudentId >= 0) {
-                LaunchedEffect(openStudentId) { detailVm.open(openStudentId) }
-                StudentDetailScreen(detailVm, onBack = { openStudentId = -1L })
-            } else {
-                CoachStudentsScreen(coachVm, onOpenStudent = { openStudentId = it })
+            when {
+                trainingStudentId >= 0 -> {
+                    val students by coachVm.studentsUi.collectAsState()
+                    val name = students.find { it.student.id == trainingStudentId }?.student?.name ?: "学员"
+                    LaunchedEffect(trainingStudentId, trainingDateEpoch) {
+                        trainingLogVm.setStudent(trainingStudentId)
+                        trainingLogVm.selectDate(java.time.LocalDate.ofEpochDay(trainingDateEpoch))
+                    }
+                    LogScreen(
+                        vm = trainingLogVm,
+                        studentName = name,
+                        onBack = { trainingStudentId = -1L }
+                    )
+                }
+                openStudentId >= 0 -> {
+                    LaunchedEffect(openStudentId) { detailVm.open(openStudentId) }
+                    StudentDetailScreen(
+                        detailVm,
+                        onBack = { openStudentId = -1L },
+                        onOpenTraining = { date ->
+                            trainingStudentId = openStudentId
+                            trainingDateEpoch = date.toEpochDay()
+                        }
+                    )
+                }
+                else -> CoachStudentsScreen(coachVm, onOpenStudent = { openStudentId = it })
             }
         }
         1 -> ScheduleScreen(coachVm)

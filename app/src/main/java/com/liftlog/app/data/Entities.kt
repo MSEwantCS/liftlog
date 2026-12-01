@@ -18,16 +18,17 @@ data class Exercise(
     val sortOrder: Int = 0
 )
 
-/** 一次训练日（每天最多一条，自动创建） */
+/** 一次训练日（每个范围每天最多一条，自动创建；studentId=null 为个人训练，v3 新增学员维度） */
 @Entity(
     tableName = "sessions",
-    indices = [Index(value = ["dateEpochDay"], unique = true)]
+    indices = [Index("dateEpochDay"), Index("studentId")]
 )
 data class Session(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val dateEpochDay: Long,
     val note: String = "",
-    val createdAt: Long = System.currentTimeMillis()
+    val createdAt: Long = System.currentTimeMillis(),
+    val studentId: Long? = null
 )
 
 /** 一组记录：重量 × 次数 */
@@ -59,13 +60,14 @@ data class SetEntry(
     val isWarmup: Boolean = false
 )
 
-/** 联表查询结果：组 + 日期 + 动作信息 */
+/** 联表查询结果：组 + 日期 + 动作信息 + 所属学员（null=个人） */
 data class SetWithInfo(
     @Embedded val set: SetEntry,
     val dateEpochDay: Long,
     val exerciseName: String,
     val exerciseCategory: String,
-    val isBodyweight: Boolean
+    val isBodyweight: Boolean,
+    val studentId: Long?
 )
 
 /** 历史列表用的训练日摘要 */

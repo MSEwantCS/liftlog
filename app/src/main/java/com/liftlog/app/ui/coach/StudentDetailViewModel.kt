@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.liftlog.app.LiftLogApp
 import com.liftlog.app.data.BodyWeight
 import com.liftlog.app.data.Lesson
+import com.liftlog.app.data.SessionSummary
 import com.liftlog.app.data.Student
 import com.liftlog.app.ui.components.LinePoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -23,13 +24,14 @@ data class StudentDetailUi(
     val student: Student,
     val weights: List<BodyWeight>,      // 日期倒序
     val lessons: List<Lesson>,          // 日期倒序
+    val sessions: List<SessionSummary>, // 训练日摘要，日期倒序
     val chartPoints: List<LinePoint>,   // 日期正序，kg
     val latestKg: Double?,
     val firstKg: Double?,
     val changeKg: Double?
 )
 
-/** 学员详情：资料 + 体重记录 + 课程 */
+/** 学员详情：资料 + 体重记录 + 课程 + 训练记录 */
 class StudentDetailViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = (app as LiftLogApp).repository
     private val studentId = MutableStateFlow<Long?>(null)
@@ -46,14 +48,16 @@ class StudentDetailViewModel(app: Application) : AndroidViewModel(app) {
             combine(
                 repo.observeStudent(id),
                 repo.observeStudentWeights(id),
-                repo.observeStudentLessons(id)
-            ) { s, ws, ls ->
+                repo.observeStudentLessons(id),
+                repo.observeStudentSummaries(id)
+            ) { s, ws, ls, sessions ->
                 if (s == null) null else {
                     val asc = ws.sortedWith(compareBy({ it.dateEpochDay }, { it.id }))
                     StudentDetailUi(
                         student = s,
                         weights = ws,
                         lessons = ls,
+                        sessions = sessions,
                         chartPoints = asc.map { LinePoint(LocalDate.ofEpochDay(it.dateEpochDay), it.weightKg) },
                         latestKg = asc.lastOrNull()?.weightKg,
                         firstKg = asc.firstOrNull()?.weightKg,

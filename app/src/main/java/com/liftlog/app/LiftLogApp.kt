@@ -22,6 +22,6 @@ class LiftLogApp : Application() {
         val db = AppDatabase.build(this)
         repository = Repository(db)
         prefs = Prefs(this)
-        appScope.launch { repository.ensurePresets() }
+        appScope.launch { repository.syncPresets(prefs) }
     }
 }

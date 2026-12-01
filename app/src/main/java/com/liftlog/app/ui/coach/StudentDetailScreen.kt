@@ -1,5 +1,6 @@
 package com.liftlog.app.ui.coach
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,6 +44,7 @@ import com.liftlog.app.ui.components.LocalWeightUnit
 import com.liftlog.app.ui.components.SectionCard
 import com.liftlog.app.util.dateLabel
 import com.liftlog.app.util.fmtNum
+import com.liftlog.app.util.fmtVolume
 import com.liftlog.app.util.fmtWeight
 import com.liftlog.app.util.fmtWeightWithUnit
 import com.liftlog.app.util.kgToDisplay
@@ -53,9 +55,13 @@ import java.time.LocalDate
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
-/** 教练模式 · 学员详情：资料 + 体重趋势 + 课程 */
+/** 教练模式 · 学员详情：资料 + 训练记录 + 体重趋势 + 课程 */
 @Composable
-fun StudentDetailScreen(vm: StudentDetailViewModel, onBack: () -> Unit) {
+fun StudentDetailScreen(
+    vm: StudentDetailViewModel,
+    onBack: () -> Unit,
+    onOpenTraining: (LocalDate) -> Unit
+) {
     val state by vm.ui.collectAsState()
     val unit = LocalWeightUnit.current
 
@@ -105,6 +111,62 @@ fun StudentDetailScreen(vm: StudentDetailViewModel, onBack: () -> Unit) {
                             s.student.note,
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        item {
+            SectionCard("训练记录", "与个人模式相同的记录逻辑 · 共 ${s.sessions.size} 个训练日") {
+                Button(onClick = { onOpenTraining(LocalDate.now()) }, modifier = Modifier.fillMaxWidth()) {
+                    Icon(Icons.Filled.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("记录今日训练")
+                }
+                if (s.sessions.isEmpty()) {
+                    Text(
+                        "还没有训练记录，点击上方按钮为学员记录动作、重量与次数",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(vertical = 8.dp)
+                    )
+                } else {
+                    Spacer(Modifier.height(8.dp))
+                    s.sessions.take(8).forEach { sum ->
+                        val day = LocalDate.ofEpochDay(sum.session.dateEpochDay)
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable { onOpenTraining(day) }
+                                .padding(vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(dateLabel(day), style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    "${sum.exerciseCount} 个动作 · ${sum.setCount} 组 · ${fmtVolume(sum.totalVolume, unit)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            if (sum.maxWeight > 0) {
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(fmtWeight(sum.maxWeight, unit), style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        "最大 ${unit.short()}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    if (s.sessions.size > 8) {
+                        Text(
+                            "仅显示最近 8 个训练日，点击可查看/修改当天记录",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.outline
                         )
                     }
                 }

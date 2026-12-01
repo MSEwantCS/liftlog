@@ -48,14 +48,16 @@ class StatsViewModel(app: Application) : AndroidViewModel(app) {
     val ui: StateFlow<StatsUiState> = combine(
         repo.allSets, repo.allExercises, selected
     ) { allSets, exercises, sel ->
-        val working = allSets.filter { !it.set.isWarmup }
+        // 个人统计只统计个人训练（studentId == null），学员数据不混入
+        val personalSets = allSets.filter { it.studentId == null }
+        val working = personalSets.filter { !it.set.isWarmup }
         val today = LocalDate.now()
         val weekStart = today.with(DayOfWeek.MONDAY)
 
         // 按天聚合：容量（正式组）与训练日（含自重/热身日）
         val volumeByDay = working.groupBy { it.dateEpochDay }
             .mapValues { (_, l) -> l.sumOf { it.set.weightKg * it.set.reps } }
-        val trainedDays = allSets.map { it.dateEpochDay }.toSet()
+        val trainedDays = personalSets.map { it.dateEpochDay }.toSet()
 
         val hmStart = weekStart.minusWeeks(11)
         val heatmap = trainedDays

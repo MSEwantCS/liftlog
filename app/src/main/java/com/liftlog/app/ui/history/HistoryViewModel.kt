@@ -24,11 +24,13 @@ class HistoryViewModel(app: Application) : AndroidViewModel(app) {
     val days: StateFlow<List<HistoryDayUi>> = combine(
         repo.sessionSummaries, repo.allSets
     ) { summaries, allSets ->
-        val namesByDay = allSets.groupBy { it.dateEpochDay }.mapValues { (_, list) ->
-            list.groupBy { it.exerciseName }.entries
-                .sortedByDescending { (_, sets) -> sets.sumOf { it.set.weightKg * it.set.reps } }
-                .map { it.key }
-        }
+        // 个人历史只取个人训练的动作名（学员数据不混入）
+        val namesByDay = allSets.filter { it.studentId == null }
+            .groupBy { it.dateEpochDay }.mapValues { (_, list) ->
+                list.groupBy { it.exerciseName }.entries
+                    .sortedByDescending { (_, sets) -> sets.sumOf { it.set.weightKg * it.set.reps } }
+                    .map { it.key }
+            }
         summaries.map { s ->
             HistoryDayUi(
                 summary = s,

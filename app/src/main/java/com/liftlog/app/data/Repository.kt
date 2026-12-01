@@ -11,23 +11,43 @@ class Repository(private val db: AppDatabase) {
     val allSets: Flow<List<SetWithInfo>> = db.setDao().observeAllWithInfo()
     val sessionSummaries: Flow<List<SessionSummary>> = db.sessionDao().observeSummaries()
 
-    fun observeDay(dayEpoch: Long): Flow<Session?> = db.sessionDao().observeByDate(dayEpoch)
-    fun observeDaySets(dayEpoch: Long): Flow<List<SetWithInfo>> = db.setDao().observeForDate(dayEpoch)
+    fun observeDay(dayEpoch: Long, studentId: Long? = null): Flow<Session?> =
+        db.sessionDao().observeByDate(dayEpoch, studentId)
 
-    /** 首次启动时写入内置动作库 */
-    suspend fun ensurePresets() {
-        if (db.exerciseDao().count() == 0) {
+    fun observeDaySets(dayEpoch: Long, studentId: Long? = null): Flow<List<SetWithInfo>> =
+        db.setDao().observeForDate(dayEpoch, studentId)
+
+    fun observeStudentSummaries(studentId: Long): Flow<List<SessionSummary>> =
+        db.sessionDao().observeStudentSummaries(studentId)
+
+    /**
+     * 内置动作库同步（版本化）：
+     * - 全新安装：写入全部内置动作
+     * - 老版本升级：按名称补齐新增的内置动作，不影响已有动作与记录
+     */
+    suspend fun syncPresets(prefs: Prefs) {
+        val existing = db.exerciseDao().getAllOnce()
+        if (existing.isEmpty()) {
             db.exerciseDao().insertAll(
                 PRESET_EXERCISES.mapIndexed { i, (name, cat, bw) ->
                     Exercise(name = name, category = cat, isBodyweight = bw, sortOrder = i)
                 }
             )
+        } else if (prefs.presetVersion < PRESET_VERSION) {
+            val names = existing.map { it.name }.toSet()
+            val toAdd = PRESET_EXERCISES
+                .filter { it.first !in names }
+                .mapIndexed { i, (name, cat, bw) ->
+                    Exercise(name = name, category = cat, isBodyweight = bw, sortOrder = 100 + i)
+                }
+            if (toAdd.isNotEmpty()) db.exerciseDao().insertAll(toAdd)
         }
+        prefs.setPresetVersion(PRESET_VERSION)
     }
 
-    suspend fun ensureSession(dayEpoch: Long): Long {
-        db.sessionDao().getByDate(dayEpoch)?.let { return it.id }
-        return db.sessionDao().insert(Session(dateEpochDay = dayEpoch))
+    suspend fun ensureSession(dayEpoch: Long, studentId: Long? = null): Long {
+        db.sessionDao().getByDate(dayEpoch, studentId)?.let { return it.id }
+        return db.sessionDao().insert(Session(dateEpochDay = dayEpoch, studentId = studentId))
     }
 
     suspend fun addSet(
@@ -35,9 +55,10 @@ class Repository(private val db: AppDatabase) {
         exerciseId: Long,
         weightKg: Double,
         reps: Int,
-        isWarmup: Boolean
+        isWarmup: Boolean,
+        studentId: Long? = null
     ): Long {
-        val sid = ensureSession(dayEpoch)
+        val sid = ensureSession(dayEpoch, studentId)
         val pos = db.setDao().maxPosition(sid, exerciseId) + 1
         return db.setDao().insert(
             SetEntry(
@@ -58,9 +79,9 @@ class Repository(private val db: AppDatabase) {
         cleanupEmptySession(set.sessionId)
     }
 
-    suspend fun deleteExerciseOnDay(exerciseId: Long, dayEpoch: Long) {
-        val session = db.sessionDao().getByDate(dayEpoch) ?: return
-        db.setDao().deleteForExerciseOnDay(exerciseId, dayEpoch)
+    suspend fun deleteExerciseOnDay(exerciseId: Long, dayEpoch: Long, studentId: Long? = null) {
+        val session = db.sessionDao().getByDate(dayEpoch, studentId) ?: return
+        db.setDao().deleteForExerciseOnDay(exerciseId, dayEpoch, studentId)
         cleanupEmptySession(session.id)
     }
 
@@ -73,20 +94,21 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun deleteSession(sessionId: Long) = db.sessionDao().delete(sessionId)
 
-    suspend fun updateNote(dayEpoch: Long, note: String) {
-        val s = db.sessionDao().getByDate(dayEpoch)
+    suspend fun updateNote(dayEpoch: Long, note: String, studentId: Long? = null) {
+        val s = db.sessionDao().getByDate(dayEpoch, studentId)
         if (s != null) {
             db.sessionDao().update(s.copy(note = note))
         } else if (note.isNotBlank()) {
-            db.sessionDao().insert(Session(dateEpochDay = dayEpoch, note = note))
+            db.sessionDao().insert(Session(dateEpochDay = dayEpoch, note = note, studentId = studentId))
         }
     }
 
-    suspend fun noteFor(dayEpoch: Long): String = db.sessionDao().getByDate(dayEpoch)?.note ?: ""
+    suspend fun noteFor(dayEpoch: Long, studentId: Long? = null): String =
+        db.sessionDao().getByDate(dayEpoch, studentId)?.note ?: ""
 
-    /** 某动作最近一次使用的重量（用于快速填充） */
-    suspend fun lastWeightFor(exerciseId: Long): Double? =
-        db.setDao().lastSetForExercise(exerciseId)?.weightKg
+    /** 某动作最近一次使用的重量（按个人/学员范围隔离，用于快速填充） */
+    suspend fun lastWeightFor(exerciseId: Long, studentId: Long? = null): Double? =
+        db.setDao().lastSetForExercise(exerciseId, studentId)?.weightKg
 
     suspend fun addCustomExercise(name: String, category: String): Long =
         db.exerciseDao().insert(
@@ -129,8 +151,11 @@ class Repository(private val db: AppDatabase) {
 
     suspend fun updateStudent(s: Student) = db.studentDao().update(s)
 
-    /** 删除学员（体重与课程级联删除） */
-    suspend fun deleteStudent(id: Long) = db.studentDao().delete(id)
+    /** 删除学员（训练记录、体重与课程一并删除） */
+    suspend fun deleteStudent(id: Long) {
+        db.sessionDao().deleteByStudent(id)   // sets 经外键级联删除
+        db.studentDao().delete(id)            // body_weights / lessons 经外键级联删除
+    }
 
     suspend fun addBodyWeight(studentId: Long, dayEpoch: Long, weightKg: Double, note: String): Long =
         db.bodyWeightDao().insert(

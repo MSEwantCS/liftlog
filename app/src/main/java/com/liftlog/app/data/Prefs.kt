@@ -30,6 +30,14 @@ class Prefs(context: Context) {
     private val _appMode = enumFlow("app_mode", AppMode.PERSONAL)
     val appMode: StateFlow<AppMode> = _appMode
 
+    /** 内置动作库版本（用于升级时自动补齐新动作） */
+    val presetVersion: Int
+        get() = sp.getInt("preset_version", 0)
+
+    fun setPresetVersion(version: Int) {
+        sp.edit().putInt("preset_version", version).apply()
+    }
+
     fun setThemeMode(mode: ThemeMode) {
         sp.edit().putString("theme", mode.name).apply()
         _themeMode.value = mode

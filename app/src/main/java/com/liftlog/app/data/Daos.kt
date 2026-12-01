@@ -47,14 +47,24 @@ interface ExerciseDao {
 
 @Dao
 interface SessionDao {
-    @Query("SELECT * FROM sessions WHERE dateEpochDay = :day")
-    suspend fun getByDate(day: Long): Session?
+    @Query(
+        """
+        SELECT * FROM sessions WHERE dateEpochDay = :day
+        AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+        """
+    )
+    suspend fun getByDate(day: Long, studentId: Long?): Session?
 
     @Query("SELECT * FROM sessions WHERE id = :id")
     suspend fun getById(id: Long): Session?
 
-    @Query("SELECT * FROM sessions WHERE dateEpochDay = :day")
-    fun observeByDate(day: Long): Flow<Session?>
+    @Query(
+        """
+        SELECT * FROM sessions WHERE dateEpochDay = :day
+        AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+        """
+    )
+    fun observeByDate(day: Long, studentId: Long?): Flow<Session?>
 
     @Query("SELECT * FROM sessions ORDER BY dateEpochDay")
     suspend fun getAllOnce(): List<Session>
@@ -68,6 +78,9 @@ interface SessionDao {
     @Query("DELETE FROM sessions WHERE id = :id")
     suspend fun delete(id: Long)
 
+    @Query("DELETE FROM sessions WHERE studentId = :studentId")
+    suspend fun deleteByStudent(studentId: Long)
+
     @Query("DELETE FROM sessions")
     suspend fun deleteAll()
 
@@ -79,11 +92,27 @@ interface SessionDao {
             COALESCE(SUM(CASE WHEN s.isWarmup = 0 THEN s.weightKg * s.reps ELSE 0 END), 0) AS totalVolume,
             COALESCE(MAX(CASE WHEN s.isWarmup = 0 THEN s.weightKg ELSE 0 END), 0) AS maxWeight
         FROM sessions se LEFT JOIN sets s ON s.sessionId = se.id
+        WHERE se.studentId IS NULL
         GROUP BY se.id
         ORDER BY se.dateEpochDay DESC
         """
     )
     fun observeSummaries(): Flow<List<SessionSummary>>
+
+    @Query(
+        """
+        SELECT se.*,
+            COUNT(s.id) AS setCount,
+            COUNT(DISTINCT s.exerciseId) AS exerciseCount,
+            COALESCE(SUM(CASE WHEN s.isWarmup = 0 THEN s.weightKg * s.reps ELSE 0 END), 0) AS totalVolume,
+            COALESCE(MAX(CASE WHEN s.isWarmup = 0 THEN s.weightKg ELSE 0 END), 0) AS maxWeight
+        FROM sessions se LEFT JOIN sets s ON s.sessionId = se.id
+        WHERE se.studentId = :studentId
+        GROUP BY se.id
+        ORDER BY se.dateEpochDay DESC
+        """
+    )
+    fun observeStudentSummaries(studentId: Long): Flow<List<SessionSummary>>
 }
 
 @Dao
@@ -91,20 +120,23 @@ interface SetDao {
     @Query(
         """
         SELECT s.*, se.dateEpochDay AS dateEpochDay,
-               e.name AS exerciseName, e.category AS exerciseCategory, e.isBodyweight AS isBodyweight
+               e.name AS exerciseName, e.category AS exerciseCategory, e.isBodyweight AS isBodyweight,
+               se.studentId AS studentId
         FROM sets s
         INNER JOIN sessions se ON s.sessionId = se.id
         INNER JOIN exercises e ON s.exerciseId = e.id
         WHERE se.dateEpochDay = :day
+        AND ((:studentId IS NULL AND se.studentId IS NULL) OR se.studentId = :studentId)
         ORDER BY s.id
         """
     )
-    fun observeForDate(day: Long): Flow<List<SetWithInfo>>
+    fun observeForDate(day: Long, studentId: Long?): Flow<List<SetWithInfo>>
 
     @Query(
         """
         SELECT s.*, se.dateEpochDay AS dateEpochDay,
-               e.name AS exerciseName, e.category AS exerciseCategory, e.isBodyweight AS isBodyweight
+               e.name AS exerciseName, e.category AS exerciseCategory, e.isBodyweight AS isBodyweight,
+               se.studentId AS studentId
         FROM sets s
         INNER JOIN sessions se ON s.sessionId = se.id
         INNER JOIN exercises e ON s.exerciseId = e.id
@@ -134,16 +166,26 @@ interface SetDao {
     @Query("SELECT COALESCE(MAX(position), 0) FROM sets WHERE sessionId = :sessionId AND exerciseId = :exerciseId")
     suspend fun maxPosition(sessionId: Long, exerciseId: Long): Int
 
-    @Query("SELECT * FROM sets WHERE exerciseId = :exerciseId ORDER BY id DESC LIMIT 1")
-    suspend fun lastSetForExercise(exerciseId: Long): SetEntry?
+    @Query(
+        """
+        SELECT s.* FROM sets s INNER JOIN sessions se ON s.sessionId = se.id
+        WHERE s.exerciseId = :exerciseId
+        AND ((:studentId IS NULL AND se.studentId IS NULL) OR se.studentId = :studentId)
+        ORDER BY s.id DESC LIMIT 1
+        """
+    )
+    suspend fun lastSetForExercise(exerciseId: Long, studentId: Long?): SetEntry?
 
     @Query(
         """
         DELETE FROM sets WHERE exerciseId = :exerciseId
-        AND sessionId IN (SELECT id FROM sessions WHERE dateEpochDay = :day)
+        AND sessionId IN (
+            SELECT id FROM sessions WHERE dateEpochDay = :day
+            AND ((:studentId IS NULL AND studentId IS NULL) OR studentId = :studentId)
+        )
         """
     )
-    suspend fun deleteForExerciseOnDay(exerciseId: Long, day: Long)
+    suspend fun deleteForExerciseOnDay(exerciseId: Long, day: Long, studentId: Long?)
 }
 
 // ===================== 教练模式（v2 新增） =====================

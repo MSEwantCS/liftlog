@@ -15,7 +15,8 @@ import java.time.format.DateTimeFormatter
  * 文件由用户通过系统文件选择器自行保存，应用不访问网络。
  *
  * schemaVersion 2：新增 students / bodyWeights / lessons（教练模式）。
- * 兼容导入 v1 备份（教练数据视为空）。重量一律以 kg 存储。
+ * schemaVersion 3：sessions 携带 studentId（教练可为学员记录训练）。
+ * 兼容导入 v1/v2 备份。重量一律以 kg 存储。
  */
 object Backup {
 
@@ -36,7 +37,7 @@ object Backup {
 
         val root = JSONObject()
         root.put("app", "liftlog")
-        root.put("schemaVersion", 2)
+        root.put("schemaVersion", 3)
         root.put("exportedAt", LocalDateTime.now().format(DateTimeFormatter.ISO_LOCAL_DATE_TIME))
         root.put("exercises", JSONArray().apply {
             exercises.forEach { e ->
@@ -52,6 +53,7 @@ object Backup {
                 put(JSONObject().apply {
                     put("id", s.id); put("dateEpochDay", s.dateEpochDay)
                     put("note", s.note); put("createdAt", s.createdAt)
+                    put("studentId", s.studentId ?: JSONObject.NULL)
                 })
             }
         })
@@ -102,7 +104,7 @@ object Backup {
             throw IllegalArgumentException("文件不是有效的 JSON 备份")
         }
         val version = root.optInt("schemaVersion")
-        if (root.optString("app") != "liftlog" || version !in 1..2) {
+        if (root.optString("app") != "liftlog" || version !in 1..3) {
             throw IllegalArgumentException("不是力记的备份文件（或版本不支持）")
         }
 
@@ -127,7 +129,8 @@ object Backup {
                 val o = sa.getJSONObject(i)
                 sessions += Session(
                     id = o.getLong("id"), dateEpochDay = o.getLong("dateEpochDay"),
-                    note = o.optString("note"), createdAt = o.optLong("createdAt", System.currentTimeMillis())
+                    note = o.optString("note"), createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                    studentId = if (o.has("studentId") && !o.isNull("studentId")) o.getLong("studentId") else null
                 )
             }
             val ta = root.getJSONArray("sets")

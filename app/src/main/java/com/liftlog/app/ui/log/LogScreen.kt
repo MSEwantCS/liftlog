@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DateRange
@@ -98,7 +99,11 @@ data class EditorTarget(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogScreen(vm: LogViewModel) {
+fun LogScreen(
+    vm: LogViewModel,
+    studentName: String? = null,
+    onBack: (() -> Unit)? = null
+) {
     val state by vm.ui.collectAsState()
     val unit = LocalWeightUnit.current
     var showPicker by remember { mutableStateOf(false) }
@@ -106,7 +111,7 @@ fun LogScreen(vm: LogViewModel) {
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
     var note by remember { mutableStateOf("") }
 
-    LaunchedEffect(state.date) { note = vm.noteFor(state.date) }
+    LaunchedEffect(state.date, studentName) { note = vm.noteFor(state.date) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -125,6 +130,28 @@ fun LogScreen(vm: LogViewModel) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            if (studentName != null) {
+                item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(
+                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = "返回学员详情"
+                                )
+                            }
+                        }
+                        Column {
+                            Text(
+                                "学员训练记录",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(studentName, style = MaterialTheme.typography.titleLarge)
+                        }
+                    }
+                }
+            }
             item {
                 DateHeader(
                     date = state.date,
