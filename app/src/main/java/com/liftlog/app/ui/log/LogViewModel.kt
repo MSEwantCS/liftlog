@@ -127,9 +127,6 @@ class LogViewModel(app: Application) : AndroidViewModel(app) {
 
     suspend fun lastWeightFor(exerciseId: Long): Double? = repo.lastWeightFor(exerciseId, studentId.value)
 
-    suspend fun noteFor(date: LocalDate): String =
-        repo.noteFor(date.toEpochDay(), studentId.value, lessonId.value)
-
     fun saveSet(existing: SetEntry?, exerciseId: Long, weightKg: Double, reps: Int, isWarmup: Boolean) {
         viewModelScope.launch {
             if (existing != null) {
@@ -152,12 +149,6 @@ class LogViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             repo.deleteExerciseOnDay(exerciseId, selectedDate.value.toEpochDay(), studentId.value, lessonId.value)
             removePending(exerciseId)
-        }
-    }
-
-    fun updateNote(note: String) {
-        viewModelScope.launch {
-            repo.updateNote(selectedDate.value.toEpochDay(), note, studentId.value, lessonId.value)
         }
     }
 

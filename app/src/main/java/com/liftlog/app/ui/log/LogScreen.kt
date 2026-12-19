@@ -32,6 +32,7 @@ import androidx.compose.material.icons.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -110,9 +111,7 @@ fun LogScreen(
     var showPicker by remember { mutableStateOf(false) }
     var showDatePicker by remember { mutableStateOf(false) }
     var editor by remember { mutableStateOf<EditorTarget?>(null) }
-    var note by remember { mutableStateOf("") }
-
-    LaunchedEffect(state.date, studentName, lessonInfo) { note = vm.noteFor(state.date) }
+    var showSummary by remember { mutableStateOf(false) }
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -182,6 +181,16 @@ fun LogScreen(
                 }
             } else {
                 item { DaySummaryCard(state, unit) }
+                item {
+                    OutlinedButton(
+                        onClick = { showSummary = true },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(Icons.Filled.Share, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("导出训练总结（发给 AI 分析）")
+                    }
+                }
             }
             items(state.blocks, key = { it.exercise.id }) { block ->
                 ExerciseBlockCard(
@@ -203,18 +212,15 @@ fun LogScreen(
                     onDeleteBlock = { vm.deleteBlock(block.exercise.id) }
                 )
             }
-            item {
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it; vm.updateNote(it) },
-                    modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text("今日备注（可选）：状态、感受…") },
-                    shape = MaterialTheme.shapes.medium,
-                    minLines = 2
-                )
-            }
             item { Spacer(Modifier.height(72.dp)) }
         }
+    }
+
+    if (showSummary) {
+        TrainingSummaryDialog(
+            summary = buildTrainingSummary(state, unit, studentName, lessonInfo),
+            onDismiss = { showSummary = false }
+        )
     }
 
     if (showPicker) {
@@ -475,17 +481,25 @@ private fun SetRow(index: Int, set: SetEntry, unit: WeightUnit, onClick: () -> U
 private fun SetEditorSheet(target: EditorTarget, vm: LogViewModel, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val unit = LocalWeightUnit.current
-    val step = weightStep(unit)
-    // 输入框使用显示单位（kg 或 lb），保存时换算回 kg
+    // 输入单位可临时切换（器械显示 lb 时直接输入磅），保存时统一换算回 kg
+    var inputUnit by rememberSaveable { mutableStateOf(unit) }
+    val step = weightStep(inputUnit)
     var weightText by rememberSaveable { mutableStateOf(target.existing?.weightKg?.let { fmtWeight(it, unit) } ?: "") }
     var repsText by rememberSaveable { mutableStateOf(target.existing?.reps?.toString() ?: "8") }
     var warmup by rememberSaveable { mutableStateOf(target.existing?.isWarmup ?: false) }
     var loaded by remember { mutableStateOf(target.existing != null) }
 
+    fun switchInputUnit(targetUnit: WeightUnit) {
+        if (targetUnit == inputUnit) return
+        val v = weightText.toDoubleOrNull()
+        if (v != null) weightText = fmtWeight(v.displayToKg(inputUnit), targetUnit)
+        inputUnit = targetUnit
+    }
+
     LaunchedEffect(target.exerciseId, target.existing?.id) {
         if (target.existing == null) {
             val last = vm.lastWeightFor(target.exerciseId)
-            weightText = fmtWeight(last ?: if (target.isBodyweight) 0.0 else 20.0, unit)
+            weightText = fmtWeight(last ?: if (target.isBodyweight) 0.0 else 20.0, inputUnit)
             loaded = true
         }
     }
@@ -504,7 +518,25 @@ private fun SetEditorSheet(target: EditorTarget, vm: LogViewModel, onDismiss: ()
             )
             Spacer(Modifier.height(18.dp))
 
-            Text("重量（${unit.short()}）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "重量",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                FilterChip(
+                    selected = inputUnit == WeightUnit.KG,
+                    onClick = { switchInputUnit(WeightUnit.KG) },
+                    label = { Text("kg") }
+                )
+                Spacer(Modifier.width(6.dp))
+                FilterChip(
+                    selected = inputUnit == WeightUnit.LB,
+                    onClick = { switchInputUnit(WeightUnit.LB) },
+                    label = { Text("lb") }
+                )
+            }
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 OutlinedButton(
@@ -519,7 +551,7 @@ private fun SetEditorSheet(target: EditorTarget, vm: LogViewModel, onDismiss: ()
                     singleLine = true,
                     textStyle = MaterialTheme.typography.headlineSmall.copy(textAlign = TextAlign.Center),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    suffix = { Text(unit.short()) }
+                    suffix = { Text(inputUnit.short()) }
                 )
                 Spacer(Modifier.width(8.dp))
                 OutlinedButton(
@@ -527,6 +559,13 @@ private fun SetEditorSheet(target: EditorTarget, vm: LogViewModel, onDismiss: ()
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
                 ) { Text("+${fmtNum(step)}") }
             }
+            Text(
+                if (inputUnit != unit) "已按 ${inputUnit.short()} 输入，保存时自动换算为 ${unit.short()} 显示"
+                else "器械显示磅？切到 lb 直接输入，无需自己换算",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 4.dp)
+            )
             if (target.isBodyweight) {
                 Text(
                     "自重动作：0 表示纯自重，也可记录负重",
@@ -570,7 +609,7 @@ private fun SetEditorSheet(target: EditorTarget, vm: LogViewModel, onDismiss: ()
 
             Button(
                 onClick = {
-                    vm.saveSet(target.existing, target.exerciseId, weight!!.displayToKg(unit), reps!!, warmup)
+                    vm.saveSet(target.existing, target.exerciseId, weight!!.displayToKg(inputUnit), reps!!, warmup)
                     onDismiss()
                 },
                 enabled = valid,

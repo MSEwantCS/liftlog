@@ -130,7 +130,6 @@ private fun HistoryDayCard(day: HistoryDayUi, unit: WeightUnit, onClick: () -> U
                     day.exerciseNames.isNotEmpty() ->
                         day.exerciseNames.take(3).joinToString(" · ") +
                             if (day.exerciseNames.size > 3) " 等${day.exerciseNames.size}个动作" else ""
-                    s.session.note.isNotBlank() -> s.session.note
                     else -> "（无组记录）"
                 }
                 Text(
